@@ -17,6 +17,7 @@ const { availableTags, filteredImages } = useImageSearch(
 
 const fileInput = ref(null)
 const selectedImage = ref(null)
+const viewMode = ref('grid') // 'grid' o 'compact'
 
 const editSettings = ref({
   brightness: 100,
@@ -58,9 +59,10 @@ function handleFiles(files) {
         id: Date.now() + Math.random(),
         name: file.name,
         src: e.target.result,
-        albumId: selectedAlbum.value !== 'all' && selectedAlbum.value !== 'none'
-          ? selectedAlbum.value
-          : null
+        albumId:
+          selectedAlbum.value !== 'all' && selectedAlbum.value !== 'none'
+            ? selectedAlbum.value
+            : null
       })
     }
     reader.readAsDataURL(file)
@@ -68,7 +70,7 @@ function handleFiles(files) {
 }
 
 function createAlbum() {
-  const name = prompt('Nombre del nuevo álbum:')
+  const name = prompt('Nombre de la nueva colección:')
   if (!name || !name.trim()) return
   albums.value.push({ id: Date.now(), name: name.trim() })
 }
@@ -79,12 +81,18 @@ function renameAlbum(album) {
 }
 
 function deleteAlbum(id) {
-  if (!confirm('¿Eliminar este álbum?')) return
+  if (!confirm('¿Eliminar esta colección?')) return
   albums.value = albums.value.filter((a) => a.id !== id)
   images.value.forEach((img) => {
     if (img.albumId === id) img.albumId = null
   })
   if (selectedAlbum.value === id) selectedAlbum.value = 'all'
+}
+
+function deleteImage(id) {
+  if (!confirm('¿Eliminar esta obra de la galería?')) return
+  store.removeImage(id)
+  if (selectedImage.value?.id === id) closeLightbox()
 }
 
 function openLightbox(image) {
@@ -124,89 +132,151 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app">
-    <header class="header">
-      <h1> Galería de Arte</h1>
-      <p>Organiza, visualiza y edita tus imágenes</p>
-    </header>
+  <div class="studio-layout">
+    <!-- Barra Lateral de Navegación y Colecciones -->
+    <aside class="studio-sidebar">
+      <div class="brand">
+        <span class="brand-badge">ATELIER</span>
+        <h1>Galería de Arte</h1>
+        <p>Archivo y curaduría visual</p>
+      </div>
 
-    <main class="container">
-      <section class="toolbar">
-        <h2>Mis imágenes ({{ images.length }})</h2>
-        <button class="btn-primary" @click="openFileSelector">+ Subir imagen</button>
-        <input
-          ref="fileInput"
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          @change="handleFileChange"
-        />
-      </section>
-
-      <SearchBar
-        v-model="searchQuery"
-        v-model:selected-tag="selectedTag"
-        :available-tags="availableTags"
+      <button class="btn-primary btn-upload-full" @click="openFileSelector">
+        + Importar obras
+      </button>
+      <input
+        ref="fileInput"
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        @change="handleFileChange"
       />
 
-      <section class="albums">
-        <div class="album-header">
-          <h2> Mis álbumes</h2>
-          <button class="btn-secondary" @click="createAlbum">+ Crear álbum</button>
+      <nav class="sidebar-section">
+        <div class="sidebar-heading">
+          <span>EXPLORAR</span>
         </div>
 
-        <div class="album-list">
-          <button
-            class="tag-chip"
-            :class="{ active: selectedAlbum === 'all' }"
-            @click="selectedAlbum = 'all'"
-          >
-            Todas las imágenes
-          </button>
+        <button
+          class="nav-item"
+          :class="{ active: selectedAlbum === 'all' }"
+          @click="selectedAlbum = 'all'"
+        >
+          <span>Todas las obras</span>
+          <span class="count-pill">{{ images.length }}</span>
+        </button>
 
-          <button
-            class="tag-chip"
-            :class="{ active: selectedAlbum === 'none' }"
-            @click="selectedAlbum = 'none'"
-          >
-            Sin álbum
-          </button>
+        <button
+          class="nav-item"
+          :class="{ active: selectedAlbum === 'none' }"
+          @click="selectedAlbum = 'none'"
+        >
+          <span>Sin clasificar</span>
+          <span class="count-pill">
+            {{ images.filter((i) => i.albumId === null).length }}
+          </span>
+        </button>
+      </nav>
 
-          <div v-for="album in albums" :key="album.id" class="album-item">
-            <button
-              class="tag-chip"
-              :class="{ active: selectedAlbum === album.id }"
-              @click="selectedAlbum = album.id"
-            >
-               {{ album.name }}
+      <nav class="sidebar-section">
+        <div class="sidebar-heading">
+          <span>COLECCIONES</span>
+          <button class="btn-icon-small" title="Nueva colección" @click="createAlbum">+</button>
+        </div>
+
+        <div v-if="albums.length === 0" class="sidebar-empty">
+          Aún no hay colecciones creadas.
+        </div>
+
+        <div v-for="album in albums" :key="album.id" class="album-nav-row">
+          <button
+            class="nav-item"
+            :class="{ active: selectedAlbum === album.id }"
+            @click="selectedAlbum = album.id"
+          >
+            <span class="truncate">{{ album.name }}</span>
+            <span class="count-pill">
+              {{ images.filter((i) => i.albumId === album.id).length }}
+            </span>
+          </button>
+          <div class="album-actions">
+            <button class="btn-micro" title="Renombrar" @click="renameAlbum(album)">Editar</button>
+            <button class="btn-micro danger" title="Eliminar" @click="deleteAlbum(album.id)">
+              ×
             </button>
-            <button class="btn-secondary" @click="renameAlbum(album)">✏️</button>
-            <button class="btn-secondary" @click="deleteAlbum(album.id)">🗑️</button>
           </div>
         </div>
-      </section>
+      </nav>
+    </aside>
 
-      <section class="gallery" @dragover.prevent @drop.prevent="handleDrop">
-        <div v-if="filteredImages.length === 0" class="empty">
-          <h3> No hay imágenes</h3>
-          <p>Arrastra imágenes aquí, súbelas o cambia los filtros.</p>
+    <!-- Lienzo Principal -->
+    <main class="studio-main" @dragover.prevent @drop.prevent="handleDrop">
+      <header class="topbar">
+        <div class="topbar-search">
+          <SearchBar
+            v-model="searchQuery"
+            v-model:selected-tag="selectedTag"
+            :available-tags="availableTags"
+          />
         </div>
 
-        <div v-else class="image-grid">
-          <article v-for="image in filteredImages" :key="image.id" class="image-card">
-            <img :src="image.src" :alt="image.title" @click="openLightbox(image)" />
+        <div class="view-switcher">
+          <button
+            class="switch-btn"
+            :class="{ active: viewMode === 'grid' }"
+            @click="viewMode = 'grid'"
+          >
+            Exhibición
+          </button>
+          <button
+            class="switch-btn"
+            :class="{ active: viewMode === 'compact' }"
+            @click="viewMode = 'compact'"
+          >
+            Mosaico
+          </button>
+        </div>
+      </header>
 
-            <div class="card-body">
-              <h3>{{ image.title }}</h3>
-              <p v-if="image.description" class="card-desc">{{ image.description }}</p>
+      <section class="gallery-stage">
+        <div v-if="filteredImages.length === 0" class="empty-stage">
+          <div class="empty-frame">
+            <h3>Tu lienzo está listo</h3>
+            <p>Arrastra archivos aquí o utiliza el botón "Importar obras" del panel izquierdo.</p>
+            <button class="btn-secondary" @click="openFileSelector">Seleccionar archivos</button>
+          </div>
+        </div>
 
-              <div v-if="image.tags?.length" class="tag-list">
-                <span v-for="tag in image.tags" :key="tag" class="tag-chip">#{{ tag }}</span>
+        <div v-else class="artwork-grid" :class="{ compact: viewMode === 'compact' }">
+          <article v-for="image in filteredImages" :key="image.id" class="artwork-card">
+            <div class="artwork-media" @click="openLightbox(image)">
+              <img :src="image.src" :alt="image.title" />
+              <div class="artwork-overlay">
+                <span>Inspeccionar obra</span>
+              </div>
+            </div>
+
+            <div class="artwork-meta">
+              <div class="artwork-title-row">
+                <h3>{{ image.title }}</h3>
+                <button
+                  class="btn-delete-card"
+                  title="Eliminar obra"
+                  @click.stop="deleteImage(image.id)"
+                >
+                  Eliminar
+                </button>
               </div>
 
-              <select v-model="image.albumId" class="input-field">
-                <option :value="null">Sin álbum</option>
+              <p v-if="image.description" class="artwork-desc">{{ image.description }}</p>
+
+              <div v-if="image.tags?.length" class="tag-list">
+                <span v-for="tag in image.tags" :key="tag" class="tag-pill">#{{ tag }}</span>
+              </div>
+
+              <select v-model="image.albumId" class="album-select">
+                <option :value="null">Sin colección</option>
                 <option v-for="album in albums" :key="album.id" :value="album.id">
                   {{ album.name }}
                 </option>
@@ -217,6 +287,7 @@ onUnmounted(() => {
       </section>
     </main>
 
+    <!-- Lightbox de Inspección y Edición -->
     <div v-if="selectedImage" class="lightbox" @click.self="closeLightbox">
       <button class="close" @click="closeLightbox">✕</button>
       <button class="previous" @click="navigateImage(-1)">❮</button>
@@ -240,28 +311,28 @@ onUnmounted(() => {
           />
 
           <div class="editor">
-            <h4> Ajustes rápidos</h4>
+            <h4>Laboratorio de imagen</h4>
             <label>
-              Brillo: {{ editSettings.brightness }}%
+              <span>Brillo <strong>{{ editSettings.brightness }}%</strong></span>
               <input v-model.number="editSettings.brightness" type="range" min="0" max="200" />
             </label>
             <label>
-              Contraste: {{ editSettings.contrast }}%
+              <span>Contraste <strong>{{ editSettings.contrast }}%</strong></span>
               <input v-model.number="editSettings.contrast" type="range" min="0" max="200" />
             </label>
             <label>
-              Saturación: {{ editSettings.saturation }}%
+              <span>Saturación <strong>{{ editSettings.saturation }}%</strong></span>
               <input v-model.number="editSettings.saturation" type="range" min="0" max="200" />
             </label>
             <label>
-              Escala de grises: {{ editSettings.grayscale }}%
+              <span>Escala de grises <strong>{{ editSettings.grayscale }}%</strong></span>
               <input v-model.number="editSettings.grayscale" type="range" min="0" max="100" />
             </label>
             <label>
-              Rotación: {{ editSettings.rotation }}°
+              <span>Rotación <strong>{{ editSettings.rotation }}°</strong></span>
               <input v-model.number="editSettings.rotation" type="range" min="0" max="360" />
             </label>
-            <button class="btn-secondary" @click="resetEditor">Restaurar ajustes</button>
+            <button class="btn-secondary" @click="resetEditor">Restaurar valores</button>
           </div>
         </aside>
       </div>
