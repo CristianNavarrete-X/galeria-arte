@@ -17,7 +17,7 @@ const { availableTags, filteredImages } = useImageSearch(
 
 const fileInput = ref(null)
 const selectedImage = ref(null)
-const viewMode = ref('grid') // 'grid' o 'compact'
+const viewMode = ref('grid')
 
 const editSettings = ref({
   brightness: 100,
@@ -35,6 +35,50 @@ function resetEditor() {
     grayscale: 0,
     rotation: 0
   }
+}
+
+function renderEditedDataUrl(imageSrc, settings) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      const radians = (settings.rotation * Math.PI) / 180
+      const sin = Math.abs(Math.sin(radians))
+      const cos = Math.abs(Math.cos(radians))
+
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(img.width * cos + img.height * sin)
+      canvas.height = Math.round(img.width * sin + img.height * cos)
+
+      const ctx = canvas.getContext('2d')
+      ctx.filter = `brightness(${settings.brightness}%) contrast(${settings.contrast}%) saturate(${settings.saturation}%) grayscale(${settings.grayscale}%)`
+      ctx.translate(canvas.width / 2, canvas.height / 2)
+      ctx.rotate(radians)
+      ctx.drawImage(img, -img.width / 2, -img.height / 2)
+
+      resolve(canvas.toDataURL('image/png'))
+    }
+    img.onerror = reject
+    img.src = imageSrc
+  })
+}
+
+async function applyCanvasEdits() {
+  if (!selectedImage.value) return
+  const newSrc = await renderEditedDataUrl(selectedImage.value.src, editSettings.value)
+  store.updateImageSrc(selectedImage.value.id, newSrc)
+  selectedImage.value.src = newSrc
+  resetEditor()
+}
+
+async function downloadImage() {
+  if (!selectedImage.value) return
+  const exportSrc = await renderEditedDataUrl(selectedImage.value.src, editSettings.value)
+  const link = document.createElement('a')
+  const safeName = (selectedImage.value.title || 'obra').replace(/[^a-z0-9_-]/gi, '_')
+  link.download = `${safeName}.png`
+  link.href = exportSrc
+  link.click()
 }
 
 function openFileSelector() {
@@ -332,6 +376,9 @@ onUnmounted(() => {
               <span>Rotación <strong>{{ editSettings.rotation }}°</strong></span>
               <input v-model.number="editSettings.rotation" type="range" min="0" max="360" />
             </label>
+
+            <button class="btn-primary" @click="applyCanvasEdits">Guardar edición</button>
+            <button class="btn-secondary" @click="downloadImage">Descargar PNG</button>
             <button class="btn-secondary" @click="resetEditor">Restaurar valores</button>
           </div>
         </aside>

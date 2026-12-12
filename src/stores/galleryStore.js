@@ -36,12 +36,22 @@ export const useGalleryStore = defineStore('gallery', () => {
     images.value.push(normalizeImage(rawImage))
   }
 
+  function removeImage(id) {
+    images.value = images.value.filter((img) => img.id !== id)
+  }
+
   function updateImageMetadata(id, { title, description, tags }) {
     const target = images.value.find((img) => img.id === id)
     if (!target) return
     target.title = title.trim() || target.name
     target.description = description.trim()
     target.tags = [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))]
+  }
+
+  function updateImageSrc(id, newSrc) {
+    const target = images.value.find((img) => img.id === id)
+    if (!target) return
+    target.src = newSrc
   }
 
   watch(
@@ -69,6 +79,8 @@ export const useGalleryStore = defineStore('gallery', () => {
     isLoaded,
     initStorage,
     addImage,
-    updateImageMetadata
+    removeImage,
+    updateImageMetadata,
+    updateImageSrc
   }
 })
